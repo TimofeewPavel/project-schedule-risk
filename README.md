@@ -42,8 +42,6 @@ uv run --locked schedule-risk forecast \
 
 ## Лицензии
 
-Для собственного кода `project-schedule-risk` лицензия в репозитории не объявлена. У компонентов, используемых в расчёте, действуют свои условия.
-
 | Компонент | Лицензия |
 |---|---|
 | Код TabICL 2.2.1 | BSD-3-Clause. Для включённого в пакет модуля `tabicl/forecast` действует Apache-2.0. [LICENSE релиза](https://github.com/soda-inria/tabicl/blob/v2.2.1/LICENSE) |
