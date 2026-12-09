@@ -1,0 +1,44 @@
+{
+  "project_id": "demo-design-2026",
+  "snapshot_id": "demo-design-2026-11-02",
+  "as_of": "2026-11-02",
+  "holidays": [],
+  "resources": [
+    {"id": "design-a", "name": "Группа А", "capacity": 1},
+    {"id": "design-b", "name": "Группа Б", "capacity": 1},
+    {"id": "expert", "name": "Приглашённый эксперт", "capacity": 1}
+  ],
+  "packages": [
+    {"id": "survey", "group": "survey-input", "planned_remaining": 0, "elapsed_days": 2, "contractor_group": "survey-team",
+     "expert_delay": {"probability": 0.30, "days": 4}}
+  ],
+  "tasks": [
+    {"id": "a", "name": "Подготовить раздел А", "status": "open", "group": "section-a",
+     "planned_remaining": 12, "elapsed_days": 0, "expert_days": [12, 12, 12],
+     "effort_hours": 96, "team_size": 1, "work_volume": 8, "cost": 120000, "packages": ["survey"], "resource": "design-a"},
+    {"id": "b", "name": "Подготовить раздел Б", "status": "open", "group": "section-b",
+     "planned_remaining": 14, "elapsed_days": 0, "expert_days": [14, 14, 14],
+     "effort_hours": 112, "team_size": 1, "work_volume": 10, "cost": 140000, "packages": ["survey"], "resource": "design-b"},
+    {"id": "sign", "name": "Согласовать комплект", "status": "open", "group": "approval",
+     "planned_remaining": 4, "elapsed_days": 0, "expert_days": [4, 4, 7],
+     "effort_hours": 32, "team_size": 1, "work_volume": 1, "cost": 40000, "predecessors": ["a", "b"]}
+  ],
+  "milestones": {"stage-1": "sign"},
+  "deadlines": {"stage-1": "2026-12-01"},
+  "scenarios": [
+    {"id": "expert", "description": "Пригласить эксперта для раздела Б. Согласованная оценка экономии — два рабочих дня.",
+     "extra_resources": {"b": ["expert"]}, "duration_changes": {"b": -2}, "extra_cost_rub": 60000},
+    {"id": "expert-only", "description": "Зарезервировать того же эксперта без изменения оценки длительности работ.",
+     "extra_resources": {"b": ["expert"]}, "extra_cost_rub": 60000},
+    {"id": "extend", "description": "Перенести договорной срок на 2 декабря.",
+     "deadline_overrides": {"stage-1": "2026-12-02"}, "extra_cost_rub": 0}
+  ],
+  "risk_rules": [
+    {"id": "survey-delay", "kind": "package", "source_id": "survey", "threshold_days": 0,
+     "description": "Комплект изысканий задержит старт обоих разделов.", "owner": "ГИП",
+     "source_ref": "survey", "mitigation": "Согласовать с контрагентом передачу комплекта до старта разделов."},
+    {"id": "long-approval", "kind": "task", "source_id": "sign", "threshold_days": 4,
+     "description": "Согласование комплекта займёт больше четырёх рабочих дней.", "owner": "Координатор согласования",
+     "source_ref": "sign", "mitigation": "Заранее зарезервировать время на согласование."}
+  ]
+}

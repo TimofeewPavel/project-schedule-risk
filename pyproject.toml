@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-schedule-risk"
+version = "0.1.0"
+description = "Offline probabilistic milestone forecasting from project schedule snapshots"
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = ["moncapro==0.2.0", "numpy>=2.2,<3", "pandas>=2.2,<4"]
+
+[project.optional-dependencies]
+ml = ["tabicl==2.2.1"]
+postgres = ["psycopg[binary]>=3.2,<4"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[project.scripts]
+schedule-risk = "schedule_risk.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
