@@ -1,4 +1,6 @@
+import hashlib
 import json
+import os
 from copy import deepcopy
 from pathlib import Path
 
@@ -20,7 +22,7 @@ def inputs():
 def report():
     snapshot = json.loads((DEMO / "snapshot.json").read_text())
     history = pd.read_csv(DEMO / "history.csv")
-    return forecast(snapshot, history, runs=5000, seed=42)[0]
+    return forecast(snapshot, history, method="empirical", runs=5000, seed=42)[0]
 
 
 def test_demo_matches_enumerated_outcomes(report):
@@ -65,8 +67,8 @@ def test_reproducible_without_input_mutation_or_future_observations(inputs):
     snapshot, history = inputs
     original = deepcopy(snapshot)
     modified = pd.concat([history, history.iloc[[0]].assign(resolved_at="2026-12-24", remaining_days=70)])
-    first = forecast(snapshot, modified, runs=27, seed=17)
-    assert first == forecast(snapshot, history, runs=27, seed=17)
+    first = forecast(snapshot, modified, method="empirical", runs=27, seed=17)
+    assert first == forecast(snapshot, history, method="empirical", runs=27, seed=17)
     report, rows, settings = first
     assert report["settings"] == settings
     assert report["history_counts"] == {
@@ -90,3 +92,57 @@ def test_invalid_forecasts_fail(inputs, field, invalid):
     snapshot, history = inputs
     with pytest.raises(ValueError):
         forecast({**snapshot, field: invalid}, history, runs=2)
+
+
+def test_default_method_documents_constant_package_support_without_models(inputs, tmp_path):
+    snapshot, history = inputs
+    group = history["kind"] == "package"
+    history.loc[~group, "remaining_days"] = 5
+    history.loc[group, "remaining_days"] = [2, 4, 4] * 10
+    absent = tmp_path / "absent.ckpt"
+    report, _, settings = forecast(snapshot, history, runs=20, model_path=absent, classifier_model_path=absent)
+    assert settings["method"] == "tabicl" and settings["engine_version"] == "0.2.0"
+    assert settings["model_sha256"] is None and settings["classifier_sha256"] is None
+    assert "tabicl" not in settings["dependency_versions"]
+    assert report["package_forecasts"]["survey"] == {
+        "method": "constant_group", "p_wait": 1, "positive_history_count": 30,
+        "positive_wait_days": [{"days": 2, "count": 10}, {"days": 4, "count": 20}],
+    }
+
+
+@pytest.mark.skipif(
+    not all(os.getenv(key) for key in ("TABICL_TEST_CHECKPOINT", "TABICL_TEST_CLASSIFIER_CHECKPOINT")),
+    reason="set both local TabICL checkpoints",
+)
+def test_default_models_are_archived_and_classifier_output_differs_from_event_frequency(inputs):
+    snapshot, history = inputs
+    regressor = Path(os.environ["TABICL_TEST_CHECKPOINT"])
+    classifier = Path(os.environ["TABICL_TEST_CLASSIFIER_CHECKPOINT"])
+    report, _, settings = forecast(snapshot, history, runs=1, model_path=regressor,
+                                  classifier_model_path=classifier)
+    for path, key in [(regressor, "model_sha256"), (classifier, "classifier_sha256")]:
+        with path.open("rb") as stream:
+            assert settings[key] == hashlib.file_digest(stream, "sha256").hexdigest()
+    package = report["package_forecasts"]["survey"]
+    assert package["method"] == "tabicl_classifier" and 0 < package["p_wait"] < 1
+    assert package["positive_history_count"] == 9
+    assert package["positive_wait_days"] == [{"days": 4, "count": 9}]
+    event = next(r for r in report["risk_register"] if r["id"] == "survey-delay")
+    assert event["p_event"] in (0, 1)
+    assert event["p_event"] != package["p_wait"]
+
+
+def test_completed_milestone_has_no_model_dependencies(inputs, tmp_path):
+    _, history = inputs
+    snapshot = {
+        "project_id": "done", "as_of": "2026-11-02",
+        "tasks": [{"id": "work", "status": "done", "actual_finish": "2026-10-29"}],
+        "milestones": {"delivery": "work"}, "deadlines": {"delivery": "2026-10-30"},
+    }
+    absent = tmp_path / "absent.ckpt"
+    report, rows, settings = forecast(snapshot, history.iloc[:0], runs=3, model_path=absent,
+                                      classifier_model_path=absent)
+    assert report["baseline"]["delivery"]["p50_finish"] == "2026-10-29"
+    assert report["baseline"]["delivery"]["p_on_time"] == 1
+    assert rows == [] and report["package_forecasts"] == {}
+    assert settings["model_sha256"] is None and settings["classifier_sha256"] is None

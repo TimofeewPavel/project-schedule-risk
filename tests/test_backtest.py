@@ -46,6 +46,13 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual(obs["predictions"]["plan"]["p50_finish"], "2025-01-08")
         self.assertEqual(obs["predictions"]["empirical"]["p80_finish"], actual["release"])
 
+    def test_default_backtest_includes_tabicl(self):
+        cases = [(snapshot(), {"release": "2025-01-09"})]
+        data = history()
+        data["remaining_days"] = 1
+        result = evaluate(cases, data, runs=4)
+        self.assertEqual(set(result["metrics"]), {"plan", "tabicl"})
+
     def test_distinct_forecast_dates_and_workday_calendar(self):
         actual = {"release": "2025-01-07"}
         early, late = snapshot(as_of="2025-01-01"), snapshot(as_of="2025-01-02")

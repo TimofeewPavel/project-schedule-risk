@@ -12,6 +12,9 @@ import numpy as np
 import pandas as pd
 
 
+DEFAULT_REGRESSOR_PATH = Path(".models/tabicl-regressor-v2-20260212.ckpt")
+DEFAULT_CLASSIFIER_PATH = Path(".models/tabicl-classifier-v2-20260212.ckpt")
+
 # Tail sampling is bounded at the fitted 1st and 99th percentiles.
 _QUANTILES = np.array([.01, .05, .10, .25, .50, .75, .90, .95, .99])
 _NUMERIC_FEATURES = ("planned_remaining", "elapsed_days", "cost", "work_volume",
@@ -31,6 +34,7 @@ class Distribution:
     values: np.ndarray
     minimum: int
     probabilities: np.ndarray | None = None
+    source: str = "empirical"
 
     def sample(self, uniforms) -> np.ndarray:
         """Use supplied common random numbers; never uses global RNG state."""
@@ -40,6 +44,26 @@ class Distribution:
             return self.values[indexes].astype(int)
         interpolated = np.interp(u, self.probabilities, self.values)
         return np.maximum(self.minimum, np.floor(interpolated + 0.5)).astype(int)
+
+
+@dataclass(frozen=True)
+class HurdleDelay:
+    """Binary additional wait, followed by a cohort-specific empirical duration."""
+    p_wait: float
+    positive_days: np.ndarray
+    source: str
+
+    def sample(self, uniforms) -> np.ndarray:
+        u = _uniforms(uniforms)
+        days = np.zeros(u.shape, dtype=int)
+        if self.p_wait:
+            waiting = u >= 1 - self.p_wait
+            # Reuse the same uniform on the positive branch; paired scenarios
+            # therefore see identical events and identical conditional lengths.
+            conditional = 1 - (1 - u[waiting]) / self.p_wait
+            index = np.floor(conditional * len(self.positive_days)).astype(int)
+            days[waiting] = self.positive_days[np.clip(index, 0, len(self.positive_days) - 1)]
+        return days
 
 
 @dataclass(frozen=True)
@@ -168,26 +192,92 @@ def _feature_frames(training, queries):
     return frames[0][columns], frames[1][columns]
 
 
-def build_distributions(snapshot: dict, history: pd.DataFrame, method="empirical", model_path=None):
-    """Build task and package distributions once per snapshot, before simulation.
+def _local_checkpoint(path, role):
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"TabICL requires a local v2 {role} checkpoint: {path}")
+    return str(path)
 
-    The empirical forecast samples actual observations from the exact (kind,
-    group) cohort. The optional TabICL regressor processes all supported cohorts
-    together, separately for work and input packages. Both methods require at
-    least two eligible labels per requested cohort (not a quality guarantee).
-    Expert mode uses only explicit three-point durations and binary event delays.
+
+def _task_distributions(training, requests, path):
+    x_train, x_query = _feature_frames(training, requests)
+    y = training["remaining_days"].to_numpy(dtype=float)
+    if y.min() == y.max():
+        return {item["id"]: Distribution(y[:1].astype(int), 1, source="constant_tasks")
+                for item in requests}
+
+    checkpoint = _local_checkpoint(path, "regressor")
+    from tabicl import TabICLRegressor
+
+    regressor = TabICLRegressor(model_path=checkpoint, allow_auto_download=False,
+                                device="cpu", random_state=42)
+    regressor.fit(x_train, y)
+    predicted = np.asarray(regressor.predict(x_query, output_type="quantiles",
+                                             alphas=_QUANTILES.tolist()), dtype=float)
+    if predicted.shape != (len(requests), len(_QUANTILES)) or not np.isfinite(predicted).all():
+        raise ValueError("TabICL returned invalid duration quantiles")
+    return {item["id"]: Distribution(np.sort(values), 1, _QUANTILES, "tabicl_regressor")
+            for item, values in zip(requests, predicted)}
+
+
+def _wait_probabilities(training, queries, path):
+    checkpoint = _local_checkpoint(path, "classifier")
+    from tabicl import TabICLClassifier
+
+    x_train, x_query = _feature_frames(training, queries)
+    # The outcome measures remaining working days from the snapshot, not days
+    # past a contractual date. A zero means available for the first working day.
+    y = (training["remaining_days"].to_numpy() > 0).astype(int)
+    classifier = TabICLClassifier(model_path=checkpoint, allow_auto_download=False,
+                                  device="cpu", random_state=42)
+    classifier.fit(x_train, y)
+    classes = np.asarray(classifier.classes_)
+    proba = np.asarray(classifier.predict_proba(x_query), dtype=float)
+    if (classes.shape != (2,) or set(classes) != {0, 1} or proba.shape != (len(queries), 2)
+            or not np.isfinite(proba).all() or np.any((proba < 0) | (proba > 1))
+            or not np.allclose(proba.sum(axis=1), 1.0, atol=1e-6)):
+        raise ValueError("TabICL returned invalid binary wait probabilities")
+    return proba[:, np.flatnonzero(classes == 1)[0]]
+
+
+def _package_distributions(training, requests, path):
+    positives, fixed_probabilities = {}, {}
+    for group, observed in training.groupby("group")["remaining_days"]:
+        days = np.sort(observed[observed > 0].to_numpy(dtype=int))
+        positives[group] = days
+        if len(days) == 0 or len(days) == len(observed):
+            fixed_probabilities[group] = float(len(days) > 0)
+
+    # A one-class cohort has no within-cohort evidence for the other outcome.
+    # Never borrow the conditional duration of a different package group.
+    distributions = {}
+    mixed = []
+    for item in requests:
+        group = item["group"]
+        if group in fixed_probabilities:
+            distributions[item["id"]] = HurdleDelay(fixed_probabilities[group], positives[group], "constant_group")
+        else:
+            mixed.append(item)
+    if mixed:
+        predicted = _wait_probabilities(training, mixed, path)
+        for item, probability in zip(mixed, predicted):
+            distributions[item["id"]] = HurdleDelay(float(probability), positives[item["group"]], "tabicl_classifier")
+    return distributions
+
+
+def build_distributions(snapshot: dict, history: pd.DataFrame, method="tabicl",
+                        model_path=None, classifier_model_path=None):
+    """Build distributions once before simulation, using only eligible outcomes.
+
+    TabICL regresses work durations and classifies whether each package needs
+    additional days. Its positive wait durations are sampled from the same
+    package group. Both historical methods require at least two eligible
+    observations per requested group. Local weights are needed only for models
+    that run. Expert mode uses assumptions from the snapshot.
     """
     if method == "expert":
         return _expert_distributions(snapshot)
     if method not in ("empirical", "tabicl"):
         raise ValueError(f"Unknown prediction method: {method}")
-    if method == "tabicl":
-        if model_path is None or not Path(model_path).is_file():
-            raise FileNotFoundError("TabICL requires a local v2 regressor checkpoint")
-        try:
-            from tabicl import TabICLRegressor
-        except ImportError as exc:
-            raise ImportError("Install the tabicl optional dependency before offline use") from exc
 
     data = eligible_history(snapshot, history)
     results = {"task": {}, "package": {}}
@@ -200,25 +290,13 @@ def build_distributions(snapshot: dict, history: pd.DataFrame, method="empirical
         for name in sorted({item["group"] for item in requests}):
             if counts.get(name, 0) < 2:
                 raise ValueError(f"At least 2 eligible records required for {kind} group {name!r}")
-        minimum = 1 if kind == "task" else 0
         if method == "empirical":
+            minimum = 1 if kind == "task" else 0
             for item in requests:
                 values = np.sort(groups.get_group(item["group"]).to_numpy(dtype=int))
                 results[kind][item["id"]] = Distribution(values, minimum)
-            continue
-
-        x_train, x_query = _feature_frames(training, requests)
-        y = training["remaining_days"].to_numpy(dtype=float)
-        if y.min() == y.max():
-            forecast = np.full((len(requests), len(_QUANTILES)), y[0])
+        elif kind == "task":
+            results[kind] = _task_distributions(training, requests, model_path or DEFAULT_REGRESSOR_PATH)
         else:
-            regressor = TabICLRegressor(model_path=str(model_path), allow_auto_download=False,
-                                        device="cpu", random_state=42)
-            regressor.fit(x_train, y)
-            forecast = np.asarray(regressor.predict(x_query, output_type="quantiles",
-                                                    alphas=_QUANTILES.tolist()), dtype=float)
-        if forecast.shape != (len(requests), len(_QUANTILES)) or not np.isfinite(forecast).all():
-            raise ValueError("TabICL returned invalid duration quantiles")
-        for item, values in zip(requests, forecast):
-            results[kind][item["id"]] = Distribution(np.sort(values), minimum, _QUANTILES)
+            results[kind] = _package_distributions(training, requests, classifier_model_path or DEFAULT_CLASSIFIER_PATH)
     return results["task"], results["package"]

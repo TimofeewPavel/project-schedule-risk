@@ -1,0 +1,136 @@
+{
+  "project_id": "demo-design-2026",
+  "snapshot_id": "demo-design-2026-11-02",
+  "as_of": "2026-11-02",
+  "settings": {
+    "method": "tabicl",
+    "runs": 5000,
+    "seed": 42,
+    "engine_version": "0.2.0",
+    "dependency_versions": {
+      "moncapro": "0.2.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "tabicl": "2.2.1",
+      "torch": "2.15.0",
+      "scikit-learn": "1.9.1"
+    },
+    "model_sha256": "0db9cb538f114e79026bf08f45f41ad8dd7ad2de2aaca9a5ca8cd3bd9748ae7a",
+    "classifier_sha256": "bdc7dbd5e4ff21f8f0456fcf90c6b7cdf72dbea960f2d05b19bec19f9b3d4ed0"
+  },
+  "history_counts": {
+    "package/survey-input": 30,
+    "task/approval": 30,
+    "task/section-a": 30,
+    "task/section-b": 30
+  },
+  "baseline": {
+    "stage-1": {
+      "deadline": "2026-12-01",
+      "p_on_time": 0.7222,
+      "p_late": 0.27780000000000005,
+      "p50_finish": "2026-11-30",
+      "p80_finish": "2026-12-02",
+      "p_on_time_at_original_deadline": 0.7222,
+      "gain_pp_at_original_deadline": 0.0
+    }
+  },
+  "scenarios": {
+    "expert": {
+      "description": "Пригласить эксперта для раздела Б. Согласованная оценка экономии — два рабочих дня.",
+      "extra_cost_rub": 60000,
+      "milestones": {
+        "stage-1": {
+          "deadline": "2026-12-01",
+          "p_on_time": 0.8968,
+          "p_late": 0.10319999999999996,
+          "p50_finish": "2026-11-26",
+          "p80_finish": "2026-11-30",
+          "p_on_time_at_original_deadline": 0.8968,
+          "gain_pp_at_original_deadline": 17.46
+        }
+      }
+    },
+    "expert-only": {
+      "description": "Зарезервировать того же эксперта без изменения оценки длительности работ.",
+      "extra_cost_rub": 60000,
+      "milestones": {
+        "stage-1": {
+          "deadline": "2026-12-01",
+          "p_on_time": 0.7222,
+          "p_late": 0.27780000000000005,
+          "p50_finish": "2026-11-30",
+          "p80_finish": "2026-12-02",
+          "p_on_time_at_original_deadline": 0.7222,
+          "gain_pp_at_original_deadline": 0.0
+        }
+      }
+    },
+    "extend": {
+      "description": "Перенести договорной срок на 2 декабря.",
+      "extra_cost_rub": 0,
+      "milestones": {
+        "stage-1": {
+          "deadline": "2026-12-02",
+          "p_on_time": 0.8754,
+          "p_late": 0.12460000000000004,
+          "p50_finish": "2026-11-30",
+          "p80_finish": "2026-12-02",
+          "p_on_time_at_original_deadline": 0.7222,
+          "gain_pp_at_original_deadline": 0.0
+        }
+      }
+    }
+  },
+  "risk_register": [
+    {
+      "id": "survey-delay",
+      "kind": "package",
+      "source_id": "survey",
+      "threshold_days": 0,
+      "description": "Комплект изысканий задержит старт обоих разделов.",
+      "owner": "ГИП",
+      "source_ref": "survey",
+      "mitigation": "Согласовать с контрагентом передачу комплекта до старта разделов.",
+      "p_event": 0.2778,
+      "milestones": {
+        "stage-1": {
+          "gain_pp_if_capped": 27.78,
+          "p80_finish_if_capped": "2026-12-01",
+          "mean_days_earlier_if_capped": 1.6216
+        }
+      }
+    },
+    {
+      "id": "long-approval",
+      "kind": "task",
+      "source_id": "sign",
+      "threshold_days": 4,
+      "description": "Согласование комплекта займёт больше четырёх рабочих дней.",
+      "owner": "Координатор согласования",
+      "source_ref": "sign",
+      "mitigation": "Заранее зарезервировать время на согласование.",
+      "p_event": 0.4642,
+      "milestones": {
+        "stage-1": {
+          "gain_pp_if_capped": 0.0,
+          "p80_finish_if_capped": "2026-12-02",
+          "mean_days_earlier_if_capped": 1.8504
+        }
+      }
+    }
+  ],
+  "package_forecasts": {
+    "survey": {
+      "method": "tabicl_classifier",
+      "p_wait": 0.2731042504310608,
+      "positive_history_count": 9,
+      "positive_wait_days": [
+        {
+          "days": 4,
+          "count": 9
+        }
+      ]
+    }
+  }
+}

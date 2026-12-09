@@ -88,8 +88,8 @@ def _metrics(observations, method):
 
 
 def evaluate(cases: list[tuple[dict, dict[str, str]]], history: pd.DataFrame,
-             methods: tuple[str, ...] = ("empirical",), runs: int = 5000, seed: int = 42,
-             model_path=None) -> dict:
+             methods: tuple[str, ...] = ("tabicl",), runs: int = 5000, seed: int = 42,
+             model_path=None, classifier_model_path=None) -> dict:
     """Score each (project, as_of, milestone) once, withholding all evaluation projects.
 
     The deterministic plan represents a point distribution. Dates use the
@@ -116,7 +116,7 @@ def evaluate(cases: list[tuple[dict, dict[str, str]]], history: pd.DataFrame,
         base = dict(snapshot, scenarios=[], risk_rules=[])
         for method in methods[1:]:
             report, _, _ = forecast(base, training, method=method, runs=runs,
-                                    seed=seed, model_path=model_path)
+                                    seed=seed, model_path=model_path, classifier_model_path=classifier_model_path)
             predictions[method] = report["baseline"]
         holidays = np.array(snapshot.get("holidays", []), dtype="datetime64[D]")
         for milestone, actual_iso in actuals.items():

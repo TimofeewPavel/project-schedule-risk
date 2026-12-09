@@ -1,4 +1,5 @@
 """Seeded schedule risk simulation; probabilities refer to end-of-day deadlines."""
+from collections import Counter
 from copy import deepcopy
 from datetime import date
 from functools import lru_cache
@@ -10,7 +11,9 @@ import numpy as np
 import pandas as pd
 
 from .calendar_engine import schedule
-from .predictors import build_distributions, eligible_history
+from .predictors import (
+    DEFAULT_CLASSIFIER_PATH, DEFAULT_REGRESSOR_PATH, build_distributions, eligible_history,
+)
 
 
 def _nonnegative_int(value, name):
@@ -106,7 +109,23 @@ def _summarize(dates, deadlines, original_deadlines, baseline):
     return metrics
 
 
-def forecast(snapshot, history, *, runs=5000, seed=42, method="empirical", model_path=None):
+def _checkpoint_sha256(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _describe_package(distribution):
+    counts = Counter(int(day) for day in distribution.positive_days)
+    return {
+        "method": distribution.source,
+        "p_wait": distribution.p_wait,
+        "positive_history_count": len(distribution.positive_days),
+        "positive_wait_days": [{"days": day, "count": count} for day, count in sorted(counts.items())],
+    }
+
+
+def forecast(snapshot, history, *, runs=5000, seed=42, method="tabicl", model_path=None,
+             classifier_model_path=None):
     """Return a JSON-serializable report, eligible records, and replay settings."""
     if _nonnegative_int(runs, "runs") < 1:
         raise ValueError("runs must be positive")
@@ -141,7 +160,7 @@ def forecast(snapshot, history, *, runs=5000, seed=42, method="empirical", model
 
     used = pd.DataFrame(columns=["kind", "group"]) if method == "expert" else eligible_history(snapshot, history)
     task_distributions, package_distributions = build_distributions(
-        snapshot, used, method=method, model_path=model_path
+        snapshot, used, method=method, model_path=model_path, classifier_model_path=classifier_model_path
     )
     rng = np.random.default_rng(seed)
 
@@ -180,18 +199,25 @@ def forecast(snapshot, history, *, runs=5000, seed=42, method="empirical", model
         risks.append({**rule, "p_event": float(np.mean(source > cap)), "milestones": sensitivity})
 
     versions = {n: version(n) for n in ("moncapro", "numpy", "pandas")}
-    ckpt_hash = None
+    regressor_hash = classifier_hash = None
     if method == "tabicl":
-        versions.update({n: version(n) for n in ("tabicl", "torch", "scikit-learn")})
-        with Path(model_path).open("rb") as stream:
-            ckpt_hash = hashlib.file_digest(stream, "sha256").hexdigest()
-    settings = {"method": method, "runs": runs, "seed": seed, "engine_version": "0.1.0",
-                "dependency_versions": versions, "model_sha256": ckpt_hash}
+        if any(dist.source == "tabicl_regressor" for dist in task_distributions.values()):
+            regressor_hash = _checkpoint_sha256(model_path or DEFAULT_REGRESSOR_PATH)
+        if any(dist.source == "tabicl_classifier" for dist in package_distributions.values()):
+            classifier_hash = _checkpoint_sha256(classifier_model_path or DEFAULT_CLASSIFIER_PATH)
+        if regressor_hash or classifier_hash:
+            versions.update({n: version(n) for n in ("tabicl", "torch", "scikit-learn")})
+    settings = {
+        "method": method, "runs": runs, "seed": seed, "engine_version": "0.2.0",
+        "dependency_versions": versions, "model_sha256": regressor_hash, "classifier_sha256": classifier_hash,
+    }
     result = {"project_id": snapshot["project_id"], "snapshot_id": snapshot.get("snapshot_id"),
               "as_of": snapshot["as_of"], "settings": settings,
               "history_counts": {f"{kind}/{group}": int(count) for (kind, group), count in
                                  used.groupby(["kind", "group"]).size().items()},
               "baseline": _summarize(base, deadlines, deadlines, base),
               "scenarios": alternatives, "risk_register": risks}
+    if method == "tabicl":
+        result["package_forecasts"] = {key: _describe_package(dist) for key, dist in package_distributions.items()}
     rows = used.astype(object).where(used.notna(), None).to_dict(orient="records")
     return result, rows, settings

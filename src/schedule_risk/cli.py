@@ -9,6 +9,7 @@ import tempfile
 import pandas as pd
 
 from .forecast import forecast
+from .predictors import DEFAULT_CLASSIFIER_PATH, DEFAULT_REGRESSOR_PATH
 from .storage import load_run, store_run
 
 
@@ -16,7 +17,9 @@ def _options(parser, *, require_history=True):
     parser.add_argument("--history", type=Path, required=require_history, help="CSV of historical observations")
     parser.add_argument("--runs", type=int, default=5000)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--model-path", type=Path, help="Local TabICL v2 regressor checkpoint")
+    parser.add_argument("--model-path", type=Path, help=f"Local TabICL v2 regressor weights (default: {DEFAULT_REGRESSOR_PATH})")
+    parser.add_argument("--classifier-model-path", type=Path,
+                        help=f"Local TabICL v2 classifier weights (default: {DEFAULT_CLASSIFIER_PATH})")
 
 
 def _parser():
@@ -25,13 +28,15 @@ def _parser():
     run = commands.add_parser("forecast", help="Simulate a project snapshot")
     run.add_argument("--snapshot", type=Path, required=True)
     _options(run, require_history=False)
-    run.add_argument("--method", choices=("empirical", "tabicl", "expert"), default="empirical")
+    run.add_argument("--method", choices=("empirical", "tabicl", "expert"), default="tabicl",
+                     help="Forecast method (default: tabicl)")
     run.add_argument("--store", action="store_true", help="Archive the calculation in PostgreSQL")
 
     backtest = commands.add_parser("backtest", help="Evaluate past forecasts against actual dates")
     backtest.add_argument("--cases", type=Path, required=True, help="JSON manifest with actual finishes")
     _options(backtest)
-    backtest.add_argument("--method", choices=("empirical", "tabicl", "both"), default="empirical")
+    backtest.add_argument("--method", choices=("empirical", "tabicl", "both"), default="tabicl",
+                     help="Forecast method (default: tabicl)")
 
     show = commands.add_parser("show-run", help="Read a complete archived calculation")
     show.add_argument("run_id")
@@ -68,7 +73,11 @@ def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
     try:
-        inputs = [getattr(args, field, None) for field in ("history", "snapshot", "cases", "model_path")]
+        inputs = [getattr(args, field, None) for field in
+                  ("history", "snapshot", "cases", "model_path", "classifier_model_path")]
+        if getattr(args, "method", None) in ("tabicl", "both"):
+            inputs.extend((args.model_path or DEFAULT_REGRESSOR_PATH,
+                           args.classifier_model_path or DEFAULT_CLASSIFIER_PATH))
         if args.output and any(p and p.resolve() == args.output.resolve() for p in inputs):
             raise ValueError("Output must be distinct from the input files")
         if args.command == "show-run":
@@ -85,8 +94,10 @@ def main(argv=None):
             if args.command == "forecast":
                 snapshot = json.loads(args.snapshot.read_text(encoding="utf-8"))
                 dsn = _dsn() if args.store else None
-                report, rows, settings = forecast(snapshot, history, runs=args.runs, seed=args.seed,
-                                                  method=args.method, model_path=args.model_path)
+                report, rows, settings = forecast(
+                    snapshot, history, runs=args.runs, seed=args.seed, method=args.method,
+                    model_path=args.model_path, classifier_model_path=args.classifier_model_path,
+                )
                 if dsn:
                     run_id = store_run(dsn, snapshot, rows, settings, report)
                     report = {**report, "run_id": run_id}
@@ -96,7 +107,8 @@ def main(argv=None):
                 cases = load_cases(args.cases)
                 methods = ("empirical", "tabicl") if args.method == "both" else (args.method,)
                 report = evaluate(cases, history, methods=methods, runs=args.runs,
-                                  seed=args.seed, model_path=args.model_path)
+                                  seed=args.seed, model_path=args.model_path,
+                                  classifier_model_path=args.classifier_model_path)
         _emit(report, args.output)
         return 0
     except (ValueError, TypeError, KeyError, OSError, ImportError, RuntimeError) as exc:

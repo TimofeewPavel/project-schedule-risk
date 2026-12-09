@@ -694,18 +694,16 @@ wheels = [
 
 [[package]]
 name = "project-schedule-risk"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "moncapro" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "tabicl" },
 ]
 
 [package.optional-dependencies]
-ml = [
-    { name = "tabicl" },
-]
 postgres = [
     { name = "psycopg", extra = ["binary"] },
 ]
@@ -721,7 +719,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.2,<3" },
     { name = "pandas", specifier = ">=2.2,<4" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.2,<4" },
-    { name = "tabicl", marker = "extra == 'ml'", specifier = "==2.2.1" },
+    { name = "tabicl", specifier = "==2.2.1" },
 ]
 provides-extras = ["ml", "postgres"]
 
