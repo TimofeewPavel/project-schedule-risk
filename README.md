@@ -129,4 +129,4 @@ uv run --no-sync pytest -q
 
 ## Сторонние компоненты
 
-Календарный расчёт использует [MoncaPro (MIT)](https://pypi.org/project/moncapro/). Для работы с таблицами и симуляции используются [pandas](https://pandas.pydata.org/) и [NumPy](https://numpy.org/). У дополнительного режима машинного обучения открыты и [код TabICL](https://github.com/soda-inria/tabicl), и [веса регрессора с лицензией BSD-3-Clause](https://huggingface.co/jingang/TabICL). Для локального архива используются [PostgreSQL](https://www.postgresql.org/about/licence/) и [Psycopg 3](https://www.psycopg.org/psycopg3/docs/). Версии Python-пакетов закреплены в `uv.lock`.
+Календарный расчёт использует [MoncaPro (MIT)](https://pypi.org/project/moncapro/). Для работы с таблицами и симуляции используются [pandas](https://pandas.pydata.org/) и [NumPy](https://numpy.org/). У дополнительного режима машинного обучения открыты и [код TabICL](https://github.com/soda-inria/tabicl), и [веса регрессора с лицензией BSD-3-Clause](https://huggingface.co/jingang/TabICL). 
