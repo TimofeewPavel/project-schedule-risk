@@ -27,7 +27,7 @@ schedule-risk forecast --snapshot examples/demo/snapshot.json \
   --history examples/demo/history.csv --runs 5000 --seed 42 --output runs/ai.json
 ```
 
-Без `--output` отчёт выводится в stdout. Флаги `--model-path` и `--classifier-model-path` задают пути к локальным весам. [Пример результата](../examples/demo/results/tabicl.json) · [Веса и лицензия](https://huggingface.co/jingang/TabICL)
+Без `--output` отчёт выводится в stdout. Флаги `--model-path` и `--classifier-model-path` задают пути к локальным весам. [Пример результата](../examples/demo/results/tabicl.json) · [Веса TabICL](https://huggingface.co/jingang/TabICL) · [Лицензии и особенности Linux-поставки](../README.md#лицензии)
 
 ## Контракт данных с 1С
 

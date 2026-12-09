@@ -39,3 +39,18 @@ uv run --locked schedule-risk forecast \
   --snapshot examples/demo/snapshot.json --history examples/demo/history.csv \
   --runs 5000 --seed 42 --output runs/forecast.json
 ```
+
+## Лицензии
+
+Для собственного кода `project-schedule-risk` лицензия в репозитории не объявлена. У компонентов, используемых в расчёте, действуют свои условия.
+
+| Компонент | Лицензия |
+|---|---|
+| Код TabICL 2.2.1 | BSD-3-Clause. Для включённого в пакет модуля `tabicl/forecast` действует Apache-2.0. [LICENSE релиза](https://github.com/soda-inria/tabicl/blob/v2.2.1/LICENSE) |
+| Веса TabICL v2 — классификатор и регрессор | BSD-3-Clause для обоих файлов разрешает коммерческое использование и распространение. При поставке весов с продуктом сохраните уведомление об авторских правах, условия лицензии и отказ от гарантий. [Карточка и файлы модели](https://huggingface.co/jingang/TabICL/tree/main) · [Текст BSD-3-Clause](https://opensource.org/license/bsd-3-clause) |
+| MoncaPro 0.2.0 | MIT. [Лицензия календарного движка](https://github.com/mistamichael/moncapro/blob/main/LICENSE) |
+| pandas 3.1.2, scikit-learn 1.9.1 | BSD-3-Clause. [pandas](https://pypi.org/project/pandas/3.1.2/) · [scikit-learn](https://pypi.org/project/scikit-learn/1.9.1/) |
+| NumPy 2.5.5, PyTorch 2.15.0 | Основной код обоих проектов — BSD-3-Clause. Бинарные сборки включают компоненты с дополнительными лицензиями, перечисленными в метаданных и файлах лицензий поставки. [NumPy](https://pypi.org/project/numpy/2.5.5/) · [PyTorch](https://github.com/pytorch/pytorch/blob/v2.15.0/LICENSE) |
+| Опциональный архив PostgreSQL | Сервер — PostgreSQL License. Драйверы `psycopg` и `psycopg-binary` 3.3.10 — LGPL-3.0-only. [Сервер](https://www.postgresql.org/about/licence/) · [Драйвер](https://pypi.org/project/psycopg/3.3.10/) · [Бинарная сборка](https://pypi.org/project/psycopg-binary/3.3.10/) |
+
+**Поставка на Linux.** Обе модели выполняются на CPU. При этом текущий `uv.lock` для Linux включает зависимости NVIDIA, часть которых распространяется по CUDA EULA. Для поставки целиком на открытом ПО нужно выбрать CPU-сборку PyTorch и зафиксировать её зависимости отдельным lock-файлом. [Текущий lock-файл](uv.lock) · [CPU-сборки PyTorch](https://download.pytorch.org/whl/cpu/torch/) · [Условия NVIDIA](https://docs.nvidia.com/cuda/eula/index.html)
